@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
+    <title>Order Helper</title>
+    
+    <link rel="stylesheet" href="style.css"> 
+
+    <style>
+        /* Confirmed Order Background */
+        .confirmed-bg {
+            animation: colorPulse 1s ease-in-out infinite alternate, slideInFromTop 0.5s ease-out;
+            border: 2px solid #28a745;
+        }
+
+        /* Pending Order Background */
+        .pending-bg {
+            animation: slideInFromTop 0.5s ease-out;
+            border: 2px solid #ffc107;
+        }
+
+        @keyframes colorPulse {
+            from { background-color: var(--card-light); }
+            to { background-color: #e6f7eb; }
+        }
+        
+        @keyframes slideInFromTop {
+            from { transform: translateY(-30px) scale(0.98); opacity: 0; }
+            to { transform: translateY(0) scale(1); opacity: 1; }
+        }
+
+        /* यदि आपको toggle बटन पर भी active क्लास की जरूरत है तो */
+        #todayBtn.active, #yesterdayBtn.active {
+            background-color: var(--primary);
+            color: white;
+            border-color: var(--primary);
+        }
+        
+    </style>
+</head>
+<body>
+<div class="container">
+    <div id="loginPage" class="login-card">
+        <h2>Amrora</h2>
+        <p>Please enter your password to continue.</p>
+        <input type="password" id="passwordInput" placeholder="Password" inputmode="numeric">
+        <button onclick="checkPassword()">Login</button>
+    </div>
+
+    <div id="orderDashboard" class="dashboard" style="display:none;">
+        <div class="top-bar">
+            <div class="status">
+                <span id="pendingCount">--</span> Pending | 
+                <span id="confirmedCount">--</span> Confirmed
+            </div>
+            <div class="search-bar">
+                <input type="number" id="searchBox" placeholder="Order ID">
+                <button onclick="searchOrder()">Search</button>
+            </div>
+        </div>
+        
+        <div class="date-filter-group">
+            <div class="controls">
+                <button id="todayBtn" class="btn" onclick="setDateFilter('today')">Today</button>
+                <button id="yesterdayBtn" class="btn" onclick="setDateFilter('yesterday')">Yesterday</button>
+                <input id="dateFilter" type="date">
+            </div>
+            <div class="revenue-display">Total Revenue: <span id="todayRevenue">₹0</span></div>
+        </div>
+        <div class="toggle-group">
+            <div class="toggle-container">
+                <label class="toggle-switch">
+                    <input type="checkbox" id="pendingToggle" onchange="toggleOrderView('pending')">
+                    <span class="slider"></span>
+                </label>
+                <span>Pending</span>
+            </div>
+            <div class="toggle-container">
+                <label class="toggle-switch">
+                    <input type="checkbox" id="confirmedToggle" onchange="toggleOrderView('confirmed')">
+                    <span class="slider"></span>
+                </label>
+                <span>Confirmed</span>
+            </div>
+        </div>
+
+        <div class="navigation" id="navigationButtons">
+            <button id="prevBtn" onclick="prevOrder()">← Previous</button>
+            <button id="nextBtn" onclick="nextOrder()">Next →</button>
+        </div>
+        
+        <div id="dashboardContent" class="dashboard-content">
+            <div class="order-header">
+                <div class="order-id">Order: <span id="orderId">--</span></div>
+                <button class="delete-btn" onclick="showDeleteConfirmModal()">🗑</button>
+            </div>
+
+            <div id="productName"></div>
+            <div id="price">₹<span id="orderPrice">--</span></div>
+
+            <div class="field-row">
+                <input readonly id="name" placeholder="Name">
+                <button onclick="copy('name')">📋</button>
+            </div>
+            <div class="field-row">
+                <input readonly id="phone" placeholder="Phone">
+                <button onclick="copy('phone')">📋</button>
+                <button class="call-btn" onclick="callCustomer()">📞</button>
+            </div>
+            <div class="field-row">
+                <input readonly id="landmark" placeholder="Landmark">
+                <button onclick="copy('landmark')">📋</button>
+            </div>
+            <div class="field-row">
+                <input readonly id="address" placeholder="Address">
+                <button onclick="copy('address')">📋</button>
+            </div>
+            <div class="field-row">
+                <input readonly id="pincode" placeholder="Pincode">
+                <button onclick="copy('pincode')">📋</button>
+            </div>
+            <div class="field-row">
+                <input readonly id="city" placeholder="City">
+                <button onclick="copy('city')">📋</button>
+            </div>
+            <div class="field-row">
+                <input readonly id="state" placeholder="State">
+                <button onclick="copy('state')">📋</button>
+            </div>
+
+            <div class="bottom-actions">
+                <button class="copy-all-btn" onclick="copyAll()">📦 Copy All</button>
+                <button class="confirm-btn" id="confirmButton" onclick="confirmOrder()">✅ Confirm</button>
+                <button class="unconfirm-btn" id="unconfirmButton" onclick="showUnconfirmModal()" style="display:none;">❌ Unconfirm</button>
+            </div>
+        </div>
+        
+        <div id="noOrdersMessage" class="dashboard-message" style="display:none;">
+            <h3>🎉 All Orders Confirmed! 🎉</h3>
+        </div>
+        
+    </div>
+
+    <div class="utility-buttons" id="utilityButtons" style="display:none;">
+        <button class="pending-btn" onclick="showPendingPopup()">📋 Pending</button>
+        <button class="bin-btn" onclick="showRecycleBinPopup()">🗑️ Bin</button>
+        <button class="logout-btn" onclick="logout()">🚪 Logout</button>
+    </div>
+</div>
+
+<div id="pendingPopup" class="popup-overlay" onclick="closePopup(event, 'pendingPopup')" style="display:none;">
+    <div class="popup" onclick="event.stopPropagation()">
+        <div class="popup-header">
+            <h3>Today's Pending Orders</h3>
+            <button class="popup-close" onclick="closePopup(null, 'pendingPopup')">&times;</button>
+        </div>
+        <div class="popup-content" id="pendingList"></div>
+    </div>
+</div>
+
+<div id="recycleBinPopup" class="popup-overlay" onclick="closePopup(event, 'recycleBinPopup')" style="display:none;">
+    <div class="popup" onclick="event.stopPropagation()">
+        <div class="popup-header">
+            <h3>Recycle Bin</h3>
+            <button class="popup-close" onclick="closePopup(null, 'recycleBinPopup')">&times;</button>
+        </div>
+        <div class="popup-content" id="recycleBinList"></div>
+    </div>
+</div>
+
+<div id="unconfirmModal" class="confirm-modal" style="display:none;">
+    <div class="confirm-modal-content">
+        <h3>Unconfirm Order?</h3>
+        <p>Are you sure you want to change this order to a pending status?</p>
+        <div class="confirm-modal-buttons">
+            <button class="confirm-yes" onclick="unconfirmOrder(true)">Yes, Unconfirm</button>
+            <button class="confirm-no" onclick="unconfirmOrder(false)">No, Cancel</button>
+        </div>
+    </div>
+</div>
+
+<div id="deleteConfirmModal" class="confirm-modal" style="display:none;">
+    <div class="confirm-modal-content">
+        <h3 id="deleteTitle"></h3>
+        <p id="deleteMessage"></p>
+        <div class="confirm-modal-buttons">
+            <button class="confirm-yes" onclick="deleteOrder(true)">OK</button>
+            <button class="confirm-no" onclick="deleteOrder(false)">CANCEL</button>
+        </div>
+    </div>
+</div>
+
+<div id="generalAlertModal" class="alert-modal" style="display:none;">
+    <div class="alert-modal-content">
+        <div class="alert-title" id="alertTitle"></div>
+        <p id="alertMessage"></p>
+        <button onclick="closeGeneralAlert()">OK</button>
+    </div>
+</div>
+
+
+<script>
+// Correct URL for Google Sheets CSV Export
+const sheetURL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTPhds1HWhfOmvt3CWWC6xrVFhzAPchWlfCzRHqk5Bxc5MMPnnNvN6uiET9q9OoI5RBrU1hgyopZiQF/pub?output=csv';
+const PASSWORD = '969377'; // आपका पासवर्ड
+
+let orders = [], allOrders = [], index = 0;
+let isDataLoaded = false;
+
+// --- LOGIN & SETUP ---
+
+// 🔐 Login Check
+function checkPassword() {
+    const pass = document.getElementById('passwordInput').value;
+    if (pass === PASSWORD) {
+        localStorage.setItem('loggedIn', 'true');
+        showDashboard();
+    } else {
+        showGeneralAlert("गलत पासवर्ड", "कृपया सही पासवर्ड दर्ज करें।");
+    }
+}
+
+function showDashboard() {
+    document.getElementById('loginPage').style.display = 'none';
+    document.getElementById('orderDashboard').style.display = 'flex';
+    document.getElementById('utilityButtons').style.display = 'flex';
+    
+    // Set default date filter to today
+    setDateFilter('today');
+}
+
+function logout() {
+    if (confirm("क्या आप वाकई लॉग आउट करना चाहते हैं?")) {
+        localStorage.removeItem('loggedIn');
+        location.reload();
+    }
+}
+
+// 📥 Load Data from Google Sheet CSV
+async function initializeData() {
+    try {
+        const res = await fetch(sheetURL);
+        if (!res.ok) {
+            throw new Error(`HTTP error! status: ${res.status}`);
+        }
+        const csv = await res.text();
+        // Skip header row
+        const rows = csv.trim().split('\n').slice(1);
+        
+        allOrders = rows.map(row => {
+            const cols = row.split(',').map(c => c.trim());
+            // Assuming Date is at index 10 (11th column)
+            const date = cols[10] ? new Date(cols[10]) : null;
+            return [...cols.slice(0, 10), date];
+        });
+        isDataLoaded = true;
+
+        // After fetching, immediately filter and load
+        filterAndLoadOrders();
+        
+    } catch (e) {
+        showGeneralAlert("डेटा लोड करने में त्रुटि", "कृपया अपना इंटरनेट कनेक्शन और शीट लिंक जांचें।");
+        console.error("Fetch Error:", e);
+    }
+}
+
+
+// --- DATE & FILTERING ---
+
+// New function to set date filter
+function setDateFilter(period) {
+    const dateInput = document.getElementById('dateFilter');
+    const today = new Date();
+    
+    let targetDate;
+    if (period === 'today') {
+        targetDate = today;
+    } else if (period === 'yesterday') {
+        targetDate = new Date(today);
+        targetDate.setDate(today.getDate() - 1);
+    } else {
+        // Assume period is a date string for custom date
+        targetDate = new Date(period);
+    }
+    dateInput.value = targetDate.toISOString().split('T')[0];
+    
+    // Update active state of buttons
+    const todayBtn = document.getElementById('todayBtn');
+    const yesterdayBtn = document.getElementById('yesterdayBtn');
+    // Optional chaining (?) prevents error if buttons are not yet loaded (though they should be)
+    todayBtn?.classList.remove('active');
+    yesterdayBtn?.classList.remove('active');
+    
+    if (period === 'today') {
+        todayBtn?.classList.add('active');
+    } else if (period === 'yesterday') {
+        yesterdayBtn?.classList.add('active');
+    }
+
+    if (isDataLoaded) {
+        filterAndLoadOrders();
+    }
+}
+
+// Handle the 'Show Only Pending' and 'Show Only Confirmed' toggles
+function toggleOrderView(view) {
+    const pendingToggle = document.getElementById('pendingToggle');
+    const confirmedToggle = document.getElementById('confirmedToggle');
+    
+    // Ensure only one is checked at a time (if one is checked, uncheck the other)
+    if (view === 'pending') {
+        if (pendingToggle.checked) {
+            confirmedToggle.checked = false;
+        }
+    } else if (view === 'confirmed') {
+        if (confirmedToggle.checked) {
+            pendingToggle.checked = false;
+        }
+    }
+    filterAndLoadOrders();
+}
+
+
+function filterAndLoadOrders() {
+    const showPending = document.getElementById('pendingToggle').checked;
+    const showConfirmed = document.getElementById('confirmedToggle').checked;
+    const deletedOrders = JSON.parse(localStorage.getItem('deletedOrders') || '[]');
+    const selectedDate = document.getElementById('dateFilter').value;
+    
+    orders = allOrders.filter(order => {
+        const id = order[0];
+        const isConfirmed = localStorage.getItem(`confirmed_${id}`) === 'true';
+        const isDeleted = deletedOrders.includes(id);
+        
+        if (isDeleted) return false;
+        
+        const orderDate = order[10];
+        if (selectedDate && orderDate) {
+            const selectedDateStr = new Date(selectedDate).toISOString().split('T')[0];
+            const orderDateStr = orderDate.toISOString().split('T')[0];
+            if (selectedDateStr !== orderDateStr) {
+                return false;
+            }
+        }
+
+        if (showPending && !showConfirmed) {
+            return !isConfirmed;
+        } else if (showConfirmed && !showPending) {
+            return isConfirmed;
+        } else {
+            // Show All (both toggles off or both toggles on)
+            return true;
+        }
+    });
+
+    const contentDiv = document.getElementById('dashboardContent');
+    const noOrdersMessage = document.getElementById('noOrdersMessage');
+    
+    if (orders.length > 0) {
+        contentDiv.style.display = 'block';
+        noOrdersMessage.style.display = 'none';
+        index = 0;
+        loadOrder(index);
+    } else {
+        contentDiv.style.display = 'none';
+        noOrdersMessage.style.display = 'block';
+        // Clear old order details when no orders are available
+        clearOrderDetails();
+    }
+    updateRevenue();
+    updateCounts();
+}
+
+function clearOrderDetails() {
+    document.getElementById('orderId').textContent = '';
+    document.getElementById('name').value = '';
+    document.getElementById('phone').value = '';
+    document.getElementById('address').value = '';
+    document.getElementById('landmark').value = '';
+    document.getElementById('pincode').value = '';
+    document.getElementById('city').value = '';
+    document.getElementById('state').value = '';
+    document.getElementById('orderPrice').textContent = '₹0';
+    document.getElementById('productName').textContent = '';
+    document.getElementById('dashboardContent').classList.remove('confirmed-bg', 'pending-bg');
+    document.getElementById('confirmButton').style.display = 'inline-block';
+    document.getElementById('unconfirmButton').style.display = 'none';
+    updateNavigationButtons();
+}
+
+
+// UPDATED FUNCTION to correctly calculate revenue
+function updateRevenue() {
+    const selectedDate = document.getElementById('dateFilter').value;
+    let totalRevenue = 0;
+
+    if (!selectedDate) {
+        document.getElementById('todayRevenue').textContent = `₹0`;
+        return;
+    }
+    
+    const revenueOrders = allOrders.filter(order => {
+        const id = order[0];
+        const isConfirmed = localStorage.getItem(`confirmed_${id}`) === 'true';
+        const orderDate = order[10];
+        
+        if (!orderDate || !selectedDate) return false;
+        
+        const selectedDateStr = new Date(selectedDate).toISOString().split('T')[0];
+        const orderDateStr = orderDate.toISOString().split('T')[0];
+        
+        return isConfirmed && selectedDateStr === orderDateStr;
+    });
+
+    revenueOrders.forEach(order => {
+        // Price is expected to be at index 8 (9th column)
+        const price = parseFloat(order[8].replace(/[₹,]/g, ''));
+        if (!isNaN(price)) {
+            totalRevenue += price;
+        }
+    });
+
+    document.getElementById('todayRevenue').textContent = `₹${totalRevenue}`;
+}
+
+// 📦 Load order details
+function loadOrder(i) {
+    if (i < 0 || i >= orders.length) return;
+    index = i;
+
+    const [id, name, phone, address, landmark, pincode, city, state, price, product] = orders[i];
+    
+    document.getElementById('orderId').textContent = id;
+    document.getElementById('name').value = name;
+    // Cleans phone to show last 10 digits
+    document.getElementById('phone').value = phone.replace(/\D/g, '').slice(-10);
+    document.getElementById('address').value = address;
+    document.getElementById('landmark').value = landmark;
+    document.getElementById('pincode').value = pincode;
+    document.getElementById('city').value = city;
+    document.getElementById('state').value = state;
+    document.getElementById('orderPrice').textContent = price;
+    document.getElementById('productName').textContent = product ? `Product: ${product}` : '';
+
+    updateUIforConfirmation();
+    updateNavigationButtons();
+}
+
+// Update UI based on confirmation status
+function updateUIforConfirmation() {
+    const id = document.getElementById('orderId').textContent;
+    if (!id) return; // Guard clause if no order is loaded
+    const isConfirmed = localStorage.getItem(`confirmed_${id}`) === 'true';
+    
+    const dashboardContent = document.getElementById('dashboardContent');
+    const confirmButton = document.getElementById('confirmButton');
+    const unconfirmButton = document.getElementById('unconfirmButton');
+
+    // NEW LOGIC: Add/remove classes based on status
+    if (isConfirmed) {
+        dashboardContent.classList.add('confirmed-bg');
+        dashboardContent.classList.remove('pending-bg');
+        confirmButton.style.display = 'none';
+        unconfirmButton.style.display = 'inline-block';
+    } else {
+        dashboardContent.classList.add('pending-bg');
+        dashboardContent.classList.remove('confirmed-bg');
+        confirmButton.style.display = 'inline-block';
+        unconfirmButton.style.display = 'none';
+    }
+    updateCounts();
+}
+
+// Update navigation buttons enabled/disabled state
+function updateNavigationButtons() {
+    document.getElementById('prevBtn').disabled = index <= 0;
+    document.getElementById('nextBtn').disabled = index >= orders.length - 1;
+}
+
+
+// --- ACTIONS ---
+
+// 📝 Confirm an order
+function confirmOrder() {
+    const id = document.getElementById('orderId').textContent;
+    if (id) {
+        localStorage.setItem(`confirmed_${id}`, 'true');
+        updateUIforConfirmation();
+        
+        // Delay to ensure animation is visible before filtering
+        setTimeout(() => {
+            filterAndLoadOrders();
+        }, 500);
+    }
+}
+
+function showUnconfirmModal() {
+    document.getElementById('unconfirmModal').style.display = 'flex';
+}
+
+// ❌ Unconfirm an order
+function unconfirmOrder(isConfirmed) {
+    const id = document.getElementById('orderId').textContent;
+    document.getElementById('unconfirmModal').style.display = 'none';
+
+    if (isConfirmed && id) {
+        localStorage.removeItem(`confirmed_${id}`);
+        updateUIforConfirmation();
+        // Delay to ensure animation is visible before filtering
+        setTimeout(() => {
+            filterAndLoadOrders();
+        }, 500);
+    }
+}
+
+// 🗑️ Show custom delete confirmation modal
+function showDeleteConfirmModal() {
+    const id = document.getElementById('orderId').textContent.trim();
+    document.getElementById('deleteTitle').textContent = `Delete Order #${id}?`;
+    document.getElementById('deleteMessage').textContent = `Are you sure you want to delete order #${id}? It will be moved to the Recycle Bin.`;
+    document.getElementById('deleteConfirmModal').style.display = 'flex';
+}
+
+// 🗑️ Delete/Archive an order
+function deleteOrder(isConfirmed) {
+    const id = document.getElementById('orderId').textContent.trim();
+    document.getElementById('deleteConfirmModal').style.display = 'none';
+    if (isConfirmed) {
+        let deletedOrders = JSON.parse(localStorage.getItem('deletedOrders') || '[]');
+        deletedOrders.push(id);
+        localStorage.setItem('deletedOrders', JSON.stringify(deletedOrders));
+
+        // Also remove confirmed status if it exists
+        if (localStorage.getItem(`confirmed_${id}`)) {
+            localStorage.removeItem(`confirmed_${id}`);
+        }
+        
+        filterAndLoadOrders();
+        showGeneralAlert("Deleted", `Order #${id} moved to Recycle Bin.`);
+    }
+}
+
+
+// 📋 Copy individual field
+function copy(id) {
+    const field = document.getElementById(id);
+    navigator.clipboard.writeText(field.value.trim());
+    showGeneralAlert("कॉपी किया गया!", `"${field.value.trim()}" क्लिपबोर्ड पर कॉपी हो गया है।`);
+}
+
+// 📞 Call customer
+function callCustomer() {
+    const phone = document.getElementById('phone').value;
+    if (phone) {
+        const cleanPhone = phone.replace(/\D/g, '');
+        window.location.href = `tel:${cleanPhone}`;
+    }
+}
+
+// 📋 Copy All
+function copyAll() {
+    const fields = ['name', 'phone', 'landmark', 'address', 'pincode', 'city', 'state'];
+    const text = fields.map(f => document.getElementById(f).value.trim()).join('\n');
+    navigator.clipboard.writeText(text).then(() => {
+        showGeneralAlert("सभी कॉपी किया गया!", "सारी जानकारी क्लिपबोर्ड पर कॉपी हो गई है!");
+    });
+}
+
+// ⏭️ Next Order
+function nextOrder() {
+    if (index < orders.length - 1) {
+        loadOrder(index + 1);
+    }
+}
+
+// ⏮️ Previous Order
+function prevOrder() {
+    if (index > 0) {
+        loadOrder(index - 1);
+    }
+}
+
+// 🔍 Search Order by Number
+function searchOrder() {
+    const num = document.getElementById('searchBox').value.trim();
+    if (!num) return;
+    const orderId = `#${num}`;
+    // Search only in the currently filtered 'orders' array
+    const i = orders.findIndex(order => order[0] === orderId);
+    if (i !== -1) {
+        loadOrder(i);
+    } else {
+        showGeneralAlert("ऑर्डर नहीं मिला", "कृपया एक वैध ऑर्डर नंबर दर्ज करें।");
+    }
+}
+
+// 📊 Update Pending & Confirmed Counts (Today's count)
+function updateCounts() {
+    const deletedIds = JSON.parse(localStorage.getItem('deletedOrders') || '[]');
+    const selectedDate = document.getElementById('dateFilter').value;
+    
+    // Filter all orders for the selected date
+    const dailyOrders = allOrders.filter(order => {
+        const orderDate = order[10];
+        if (!orderDate || !selectedDate) return false;
+        const selectedDateStr = new Date(selectedDate).toISOString().split('T')[0];
+        const orderDateStr = orderDate.toISOString().split('T')[0];
+        return selectedDateStr === orderDateStr;
+    });
+
+    const confirmedCount = dailyOrders.filter(order => {
+        const id = order[0];
+        return localStorage.getItem(`confirmed_${id}`) === 'true' && !deletedIds.includes(id);
+    }).length;
+
+    const pendingCount = dailyOrders.filter(order => {
+        const id = order[0];
+        const isConfirmed = localStorage.getItem(`confirmed_${id}`) === 'true';
+        const isDeleted = deletedIds.includes(id);
+        return !isConfirmed && !isDeleted;
+    }).length;
+
+    document.getElementById('pendingCount').textContent = pendingCount;
+    document.getElementById('confirmedCount').textContent = confirmedCount;
+}
+
+
+// --- POPUPS & MODALS ---
+
+// 🧾 Show list of pending orders (Today's only)
+function showPendingPopup() {
+    const list = document.getElementById("pendingList");
+    list.innerHTML = '';
+    const deletedOrders = JSON.parse(localStorage.getItem('deletedOrders') || '[]');
+    const selectedDate = document.getElementById('dateFilter').value;
+    
+    const pendingOrders = allOrders.filter(order => {
+        const id = order[0];
+        const isConfirmed = localStorage.getItem(`confirmed_${id}`) === 'true';
+        const orderDate = order[10];
+
+        if (!orderDate || !selectedDate) return false;
+        const selectedDateStr = new Date(selectedDate).toISOString().split('T')[0];
+        const orderDateStr = orderDate.toISOString().split('T')[0];
+        
+        return !isConfirmed && !deletedOrders.includes(id) && selectedDateStr === orderDateStr;
+    });
+
+    if (pendingOrders.length === 0) {
+        list.innerHTML = `<p style="text-align:center; color:var(--subtext);">आज के लिए कोई पेंडिंग ऑर्डर नहीं है।</p>`;
+    } else {
+        pendingOrders.forEach(order => {
+            const item = document.createElement('div');
+            item.classList.add('popup-list-item');
+            item.innerHTML = `
+                <span class="popup-list-item-name">${order[1]} (ID: ${order[0]})</span>
+                <button class="popup-list-item-button">Go to</button>
+            `;
+            item.onclick = () => {
+                document.getElementById('pendingToggle').checked = true;
+                document.getElementById('confirmedToggle').checked = false;
+                filterAndLoadOrders();
+                const mainIndex = orders.findIndex(o => o[0] === order[0]);
+                if (mainIndex !== -1) loadOrder(mainIndex);
+                closePopup(null, 'pendingPopup');
+            };
+            list.appendChild(item);
+        });
+    }
+    document.getElementById("pendingPopup").style.display = "flex";
+}
+
+// 🗑️ Show Recycle Bin (All time)
+function showRecycleBinPopup() {
+    const list = document.getElementById("recycleBinList");
+    list.innerHTML = '';
+    const deletedIds = JSON.parse(localStorage.getItem('deletedOrders') || '[]');
+
+    const deletedOrders = allOrders.filter(order => deletedIds.includes(order[0]));
+
+    if (deletedOrders.length === 0) {
+        list.innerHTML = `<p style="text-align:center; color:var(--subtext);">रिसाइकिल बिन खाली है।</p>`;
+    } else {
+        deletedOrders.forEach(order => {
+            const item = document.createElement('div');
+            item.classList.add('popup-list-item');
+            item.innerHTML = `
+                <span class="popup-list-item-name">${order[1]} (ID: ${order[0]})</span>
+                <button class="popup-list-item-button">Restore</button>
+            `;
+            item.onclick = () => {
+                restoreOrder(order[0]);
+                // Re-open recycle bin to update list, or close if you prefer
+                // showRecycleBinPopup(); 
+                closePopup(null, 'recycleBinPopup');
+            };
+            list.appendChild(item);
+        });
+    }
+    document.getElementById("recycleBinPopup").style.display = "flex";
+}
+
+// 🔄 Restore order from Recycle Bin
+function restoreOrder(orderId) {
+    let deletedOrders = JSON.parse(localStorage.getItem('deletedOrders') || '[]');
+    const newDeletedOrders = deletedOrders.filter(id => id !== orderId);
+    localStorage.setItem('deletedOrders', JSON.stringify(newDeletedOrders));
+    filterAndLoadOrders();
+    showGeneralAlert("Restored", `Order #${orderId} restored.`);
+}
+
+// ❌ Close popup/modal (Used for general popups)
+function closePopup(event, popupId) {
+    if (event && event.target.id === popupId) {
+        document.getElementById(popupId).style.display = 'none';
+    } else if (popupId) {
+        document.getElementById(popupId).style.display = 'none';
+    }
+}
+
+// Custom Alert Modal Functions
+function showGeneralAlert(title, message) {
+    document.getElementById('alertTitle').textContent = title;
+    document.getElementById('alertMessage').textContent = message;
+    document.getElementById('generalAlertModal').style.display = 'flex';
+}
+
+function closeGeneralAlert() {
+    document.getElementById('generalAlertModal').style.display = 'none';
+}
+
+
+// --- EVENT LISTENERS ---
+
+// Event listener for date filter
+document.getElementById('dateFilter').addEventListener('change', (e) => {
+    // Manually remove button active class since date input is used
+    document.getElementById('todayBtn')?.classList.remove('active');
+    document.getElementById('yesterdayBtn')?.classList.remove('active');
+    setDateFilter(e.target.value);
+});
+
+// Check if logged in and load data on page load
+window.onload = function() {
+    if (localStorage.getItem('loggedIn') === 'true') {
+        initializeData();
+        showDashboard();
+    }
+};
+    
+// Prevents the browser's default pull-to-refresh behavior
+let touchstartY = 0;
+document.body.addEventListener('touchstart', e => {
+    // Only capture touch if scroll is at the top
+    if (window.scrollY === 0) {
+        touchstartY = e.touches[0].clientY;
+    }
+}, { passive: true });
+
+document.body.addEventListener('touchmove', e => {
+    const touchmoveY = e.touches[0].clientY;
+    const scrollY = window.scrollY;
+
+    // Prevents scroll bounce/refresh only if at the top and scrolling down
+    if (scrollY === 0 && touchmoveY > touchstartY) {
+        e.preventDefault();
+    }
+}, { passive: false });
+</script>
+
+</body>
+</html>
